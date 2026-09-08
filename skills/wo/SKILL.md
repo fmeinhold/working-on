@@ -85,6 +85,18 @@ Failure: exit non-zero, `{"error": "..."}` on **stderr**, and **stdout is
 empty**. So anything on stdout can be parsed without checking first, and the
 error is worth reading aloud to the user - the messages are written for people.
 
+stderr also carries warnings on an otherwise good run, as plain text rather
+than a document. A key the config could not place is the one to expect:
+
+```
+Warning: 1 key in /Users/you/.config/working_on/config.yaml is not recognised and was ignored:
+  templates[1].togg_taks
+```
+
+Worth passing on, since it means part of the config is not doing anything -
+a misspelled `toggl_task` leaves a template pinning no task, and booking it
+then fails complaining about the workspace instead. stdout is unaffected.
+
 ```
 $ wo stop --json          # nothing was running
 {

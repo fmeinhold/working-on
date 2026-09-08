@@ -5,10 +5,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"time"
 
-	"github.com/mitchellh/mapstructure"
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/spf13/viper"
 )
 
@@ -163,6 +164,8 @@ func InitConfig() (*Config, error) {
 		return nil, err
 	}
 
+	ConfigWarnings = unknownKeyWarnings(viper.ConfigFileUsed(), FindLocalConfig())
+
 	// An unset location decodes to the zero time.Location, which Go treats as
 	// UTC. For a tool that reads times you type and shows them back, silently
 	// answering in UTC is worse than guessing: the machine's own zone is what
@@ -273,4 +276,67 @@ func TemplatesFile() string {
 	}
 
 	return viper.ConfigFileUsed()
+}
+
+// ConfigWarning is a file and what is wrong with it that is not bad enough to
+// refuse to run on.
+type ConfigWarning struct {
+	File string
+	Keys []string
+}
+
+// ConfigWarnings is what the last InitConfig found worth saying about the
+// files it read. Reported rather than returned as an error: a key nobody
+// recognises is a typo to fix, not a reason to stop working.
+var ConfigWarnings []ConfigWarning
+
+func unknownKeyWarnings(paths ...string) []ConfigWarning {
+	var warnings []ConfigWarning
+
+	for _, path := range paths {
+		if path == "" {
+			continue
+		}
+		if keys := unknownKeysIn(path); len(keys) > 0 {
+			warnings = append(warnings, ConfigWarning{File: path, Keys: keys})
+		}
+	}
+
+	return warnings
+}
+
+// unknownKeysIn are the keys in one config file that nothing in Config answers
+// to. Viper drops what it cannot place without a word, so a misspelled
+// `toggl_task` leaves a template pinning nothing that looks exactly like one
+// written that way, and the complaint surfaces somewhere else entirely - at
+// the workspace that wanted a task, in the case that prompted this.
+//
+// Each file is read on its own rather than the merged settings, so that a key
+// is named against the file it is actually written in and an overlay's
+// templates are not numbered by the list they replaced.
+//
+// Anything under `sources` is a source's own business and is left alone: it
+// decodes into a bare map, so nothing there is ever unrecognised.
+func unknownKeysIn(path string) []string {
+	file := viper.New()
+	file.SetConfigFile(path)
+	file.SetConfigType("yaml")
+
+	if err := file.ReadInConfig(); err != nil {
+		return nil
+	}
+
+	// A file that cannot be decoded at all is not a spelling problem, and
+	// whatever is really wrong with it is reported by the load that matters.
+	metadata := mapstructure.Metadata{}
+	var into Config
+	err := file.Unmarshal(&into,
+		viper.DecodeHook(mapstructure.ComposeDecodeHookFunc(newStringToLocationHookFunc())),
+		func(config *mapstructure.DecoderConfig) { config.Metadata = &metadata })
+	if err != nil {
+		return nil
+	}
+
+	sort.Strings(metadata.Unused)
+	return metadata.Unused
 }

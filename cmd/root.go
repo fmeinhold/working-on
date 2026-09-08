@@ -45,6 +45,10 @@ func Execute() {
 	}
 
 	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+		if !completingShell(cmd) {
+			reportConfigWarnings()
+		}
+
 		if cfgErr == nil || !needsConfig(cmd) {
 			return nil
 		}
@@ -117,4 +121,57 @@ func needsConfig(cmd *cobra.Command) bool {
 		}
 	}
 	return true
+}
+
+// reportConfigWarnings says what the loader could not make sense of in the
+// files it read.
+//
+// A warning rather than a refusal: the rest of the file is still good, and
+// stopping over a misspelled key would keep someone from the very commands
+// that would let them fix it. It goes to stderr, so a run asking for JSON is
+// still answered with a document nothing else has been written into.
+func reportConfigWarnings() {
+	for _, warning := range workingon.ConfigWarnings {
+		fmt.Fprintf(os.Stderr, "Warning: %s in %s %s not recognised and %s ignored:\n",
+			countOfKeys(len(warning.Keys)), warning.File,
+			isOrAre(len(warning.Keys)), wasOrWere(len(warning.Keys)))
+
+		for _, key := range warning.Keys {
+			fmt.Fprintf(os.Stderr, "  %s\n", key)
+		}
+	}
+}
+
+func countOfKeys(count int) string {
+	if count == 1 {
+		return "1 key"
+	}
+	return fmt.Sprintf("%d keys", count)
+}
+
+func isOrAre(count int) string {
+	if count == 1 {
+		return "is"
+	}
+	return "are"
+}
+
+func wasOrWere(count int) string {
+	if count == 1 {
+		return "was"
+	}
+	return "were"
+}
+
+// completingShell is a shell asking what to complete rather than a person
+// running something. It gets nothing but completions: a warning would
+// otherwise be printed on every press of the tab key.
+func completingShell(cmd *cobra.Command) bool {
+	for c := cmd; c != nil; c = c.Parent() {
+		switch c.Name() {
+		case "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
+			return true
+		}
+	}
+	return false
 }

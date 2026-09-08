@@ -398,3 +398,112 @@ func TestTemplatesFileIgnoresAnOverlayWithoutTemplates(t *testing.T) {
 		t.Errorf("TemplatesFile() = %q, want the global config %q", got, want)
 	}
 }
+
+// The whole point of the warning: viper drops a key it cannot place without a
+// word, so a misspelled `toggl_task` leaves a template pinning nothing and the
+// complaint turns up at whatever wanted the task instead.
+func TestUnknownKeysInNamesAMisspelledTemplateKey(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	body := "templates:\n  - alias: \"ds\"\n    description: \"Daily Standup\"\n" +
+		"  - alias: \"devsched\"\n    description: \"DEV schedule\"\n    togg_taks: 31666300\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	keys := unknownKeysIn(path)
+
+	if len(keys) != 1 || keys[0] != "templates[1].togg_taks" {
+		t.Errorf("unknownKeysIn = %v, want [templates[1].togg_taks]", keys)
+	}
+}
+
+// A key nested under settings or sanitize is named by its full path, so it can
+// be found in the file rather than hunted for.
+func TestUnknownKeysInNamesNestedKeys(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	body := "settings:\n  toggl_wid: 1\n  togl_typo: 9\nsanitize:\n  snap: \"5m\"\n  snpa: \"3m\"\nstray: 1\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	keys := unknownKeysIn(path)
+
+	want := []string{"sanitize.snpa", "settings.togl_typo", "stray"}
+	if len(keys) != len(want) {
+		t.Fatalf("unknownKeysIn = %v, want %v", keys, want)
+	}
+	for i, key := range want {
+		if keys[i] != key {
+			t.Errorf("unknownKeysIn[%d] = %q, want %q", i, keys[i], key)
+		}
+	}
+}
+
+// A source names its own settings, so nothing under `sources` is anyone else's
+// to call misspelled.
+func TestUnknownKeysInLeavesSourcesAlone(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	body := "sources:\n  tracker:\n    username: u\n    anything_at_all: x\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if keys := unknownKeysIn(path); len(keys) != 0 {
+		t.Errorf("unknownKeysIn = %v, want nothing - sources are their own business", keys)
+	}
+}
+
+// A config that is spelled correctly says nothing at all.
+func TestUnknownKeysInIsSilentOnAGoodFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte(globalConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if keys := unknownKeysIn(path); len(keys) != 0 {
+		t.Errorf("unknownKeysIn = %v, want nothing", keys)
+	}
+}
+
+// Each file is read on its own, so a key is named against the file it is
+// written in rather than against the merged settings the commands run on.
+func TestInitConfigWarnsAboutEachFileSeparately(t *testing.T) {
+	_, work := withConfigHome(t, globalConfig+"\nstray_global: 1\n")
+	writeLocalConfig(t, work, "settings:\n  toggl_default_pid: 1\n  stray_local: 2\n")
+
+	if _, err := InitConfig(); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(ConfigWarnings) != 2 {
+		t.Fatalf("ConfigWarnings = %+v, want one per file", ConfigWarnings)
+	}
+
+	global, local := ConfigWarnings[0], ConfigWarnings[1]
+	if len(global.Keys) != 1 || global.Keys[0] != "stray_global" {
+		t.Errorf("global warning = %+v, want stray_global", global)
+	}
+	if len(local.Keys) != 1 || local.Keys[0] != "settings.stray_local" {
+		t.Errorf("overlay warning = %+v, want settings.stray_local", local)
+	}
+	if filepath.Base(local.File) != LocalConfigName {
+		t.Errorf("overlay warning names %q, want %s", local.File, LocalConfigName)
+	}
+}
+
+// Nothing to say means nothing is said.
+func TestInitConfigHasNoWarningsForAGoodConfig(t *testing.T) {
+	withConfigHome(t, globalConfig)
+
+	if _, err := InitConfig(); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(ConfigWarnings) != 0 {
+		t.Errorf("ConfigWarnings = %+v, want none", ConfigWarnings)
+	}
+}

@@ -95,6 +95,10 @@ func editTemplates() error {
 		return fmt.Errorf("%s no longer reads: %w", path, err)
 	}
 
+	// A key misspelled in the editor just now is worth hearing about while the
+	// edit is still in mind, rather than at whatever command it breaks later.
+	reportConfigWarnings()
+
 	return listTemplates(cfg.Templates)
 }
 

@@ -248,6 +248,23 @@ It is looked for from the working directory upwards, stopping at the repository 
 there - a checked in overlay cannot change which account you authenticate as. Note that a list, such as `templates`,
 replaces the one it overrides rather than adding to it.
 
+### Keys nothing recognises
+
+A key `wo` cannot place is ignored, and said so on stderr, naming the file it is written in:
+
+```
+Warning: 1 key in /Users/you/.config/working_on/config.yaml is not recognised and was ignored:
+  templates[1].togg_taks
+```
+
+This is worth having because the symptom otherwise turns up nowhere near the cause: a misspelled `toggl_task`
+leaves the template pinning no task at all, and booking it fails complaining about the workspace wanting one.
+
+Each file is checked on its own, so a key is named against the file it is actually in rather than against the two
+of them merged. It stays a warning rather than an error - the rest of the file is still good, and refusing to run
+would keep you from `wo templates --edit`, which is where you would go to fix it. Anything under `sources` is left
+alone: a source names its own settings.
+
 ### Ignoring it globally
 
 The file maps your checkout to your toggl account, and those project ids mean nothing in anyone else's. It belongs

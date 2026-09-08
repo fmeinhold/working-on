@@ -47,3 +47,39 @@ func TestNeedsConfig(t *testing.T) {
 		}
 	}
 }
+
+// A shell asking what to complete gets completions and nothing else: the
+// warning would otherwise be printed on every press of the tab key.
+func TestCompletingShellIsQuiet(t *testing.T) {
+	root := &cobra.Command{Use: "wo"}
+	completion := &cobra.Command{Use: "completion"}
+	root.AddCommand(completion)
+
+	bash := &cobra.Command{Use: "bash"}
+	completion.AddCommand(bash)
+
+	if !completingShell(completion) {
+		t.Error("the completion command should be quiet")
+	}
+	if !completingShell(bash) {
+		t.Error("a subcommand of completion should be quiet too")
+	}
+	if completingShell(root) {
+		t.Error("an ordinary run should not be quiet")
+	}
+}
+
+func TestCountOfKeys(t *testing.T) {
+	if got := countOfKeys(1); got != "1 key" {
+		t.Errorf("countOfKeys(1) = %q", got)
+	}
+	if got := countOfKeys(4); got != "4 keys" {
+		t.Errorf("countOfKeys(4) = %q", got)
+	}
+	if isOrAre(1) != "is" || isOrAre(2) != "are" {
+		t.Error("isOrAre does not agree with its count")
+	}
+	if wasOrWere(1) != "was" || wasOrWere(2) != "were" {
+		t.Error("wasOrWere does not agree with its count")
+	}
+}
