@@ -164,3 +164,38 @@ func TestCountOfTemplates(t *testing.T) {
 		t.Errorf("countOfTemplates(3) = %q", got)
 	}
 }
+
+// A setting carrying its own flags is a command line, not a filename.
+func TestEditorCommandSplitsTheSettingsFlags(t *testing.T) {
+	t.Setenv("EDITOR", "code -w")
+	t.Setenv("VISUAL", "")
+
+	editor, arguments := editorCommand()
+
+	if editor != "code" {
+		t.Errorf("editor = %q, want code", editor)
+	}
+	if len(arguments) != 1 || arguments[0] != "-w" {
+		t.Errorf("arguments = %v, want [-w]", arguments)
+	}
+}
+
+// $VISUAL answers for anyone who set only that.
+func TestEditorCommandFallsBackToVisual(t *testing.T) {
+	t.Setenv("EDITOR", "")
+	t.Setenv("VISUAL", "mate")
+
+	if editor, _ := editorCommand(); editor != "mate" {
+		t.Errorf("editor = %q, want mate", editor)
+	}
+}
+
+// Neither set is worth saying so about, rather than guessing at an editor.
+func TestEditorCommandWithNoneSet(t *testing.T) {
+	t.Setenv("EDITOR", "")
+	t.Setenv("VISUAL", "   ")
+
+	if editor, _ := editorCommand(); editor != "" {
+		t.Errorf("editor = %q, want nothing", editor)
+	}
+}

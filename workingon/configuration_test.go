@@ -349,3 +349,52 @@ func TestInitConfigKeepsAConfiguredLocation(t *testing.T) {
 		t.Errorf("location = %q, want America/New_York", got)
 	}
 }
+
+// The global config is what holds the templates unless a checkout says
+// otherwise, so that is the file to open.
+func TestTemplatesFileIsTheGlobalConfig(t *testing.T) {
+	home, _ := withConfigHome(t, globalConfig)
+
+	if _, err := InitConfig(); err != nil {
+		t.Fatal(err)
+	}
+
+	want := filepath.Join(home, ".config", "working_on", "config.yaml")
+	if got := TemplatesFile(); got != want {
+		t.Errorf("TemplatesFile() = %q, want %q", got, want)
+	}
+}
+
+// An overlay's list replaces the global one rather than adding to it, so when
+// it names `templates` it is the whole list and the file to edit.
+func TestTemplatesFileIsTheOverlayWhenItNamesTemplates(t *testing.T) {
+	_, work := withConfigHome(t, globalConfig)
+	writeLocalConfig(t, work, "templates:\n  - alias: \"pr\"\n    description: \"Review a PR\"\n")
+
+	if _, err := InitConfig(); err != nil {
+		t.Fatal(err)
+	}
+
+	want, err := filepath.EvalSymlinks(filepath.Join(work, LocalConfigName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := TemplatesFile(); got != want {
+		t.Errorf("TemplatesFile() = %q, want the overlay %q", got, want)
+	}
+}
+
+// An overlay that only pins a project leaves the templates where they were.
+func TestTemplatesFileIgnoresAnOverlayWithoutTemplates(t *testing.T) {
+	home, work := withConfigHome(t, globalConfig)
+	writeLocalConfig(t, work, "settings:\n  toggl_default_pid: 12345\n")
+
+	if _, err := InitConfig(); err != nil {
+		t.Fatal(err)
+	}
+
+	want := filepath.Join(home, ".config", "working_on", "config.yaml")
+	if got := TemplatesFile(); got != want {
+		t.Errorf("TemplatesFile() = %q, want the global config %q", got, want)
+	}
+}

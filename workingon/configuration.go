@@ -253,3 +253,24 @@ func deleteNested(tree map[string]interface{}, path []string) {
 		delete(tree, path[0])
 	}
 }
+
+// TemplatesFile is the file the template list in effect was read from, and so
+// the one to open when they are to be changed.
+//
+// A checkout's overlay replaces the list it overrides rather than adding to
+// it, so where one names `templates` that file is the whole list, and the
+// global config behind it no longer has anything to do with what `wo
+// templates` shows.
+func TemplatesFile() string {
+	if overlay := FindLocalConfig(); overlay != "" {
+		local := viper.New()
+		local.SetConfigFile(overlay)
+		local.SetConfigType("yaml")
+
+		if err := local.ReadInConfig(); err == nil && local.IsSet("templates") {
+			return overlay
+		}
+	}
+
+	return viper.ConfigFileUsed()
+}

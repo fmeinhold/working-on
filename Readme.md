@@ -350,6 +350,11 @@ The project and task are named where they can be looked up, and shown as `#id` w
 against a project that has since been deleted. A set of templates that pins neither is listed without any lookup at
 all.
 
+`wo templates --edit` opens the file they are written in with `$EDITOR`, and lists them again when you are done, so
+a template that no longer reads is said so there rather than the next time you try to book one. Where a checkout's
+overlay names `templates` that is the file it opens, since its list replaces the global one rather than adding to
+it. `$VISUAL` stands in where `$EDITOR` is unset, and either may carry its own flags - `code -w`.
+
 The description is a [Go template](https://pkg.go.dev/text/template), filled from `-t/--templateArgs`:
 
 ```

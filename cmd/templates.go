@@ -1,7 +1,10 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -13,7 +16,9 @@ import (
 )
 
 func NewTemplatesCommand(cfg *workingon.Config) *cobra.Command {
-	return &cobra.Command{
+	var edit bool
+
+	command := &cobra.Command{
 		Use:   "templates",
 		Short: "List the time entry templates",
 		Long: `List the time entry templates set in your config.
@@ -23,19 +28,90 @@ carrying {{.placeholders}} is filled from --templateArgs, or by being asked for
 what no argument answered.
 
 The project and task a template pins are named where they can be looked up, and
-left as ids where they cannot.`,
+left as ids where they cannot.
+
+--edit opens the config they are written in, and lists them again once you are
+done, so a template that no longer reads is said so straight away.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			labels := lookupTemplateLabels(cfg.Templates)
-
-			if jsonOutput {
-				return emitTemplates(cfg.Templates, labels)
+			if edit {
+				if jsonOutput {
+					return errors.New("--edit hands the config to an editor, so it cannot be used with --json")
+				}
+				return editTemplates()
 			}
 
-			fmt.Print(renderTemplates(cfg.Templates, labels))
-			return nil
+			return listTemplates(cfg.Templates)
 		},
 	}
+
+	command.Flags().BoolVarP(&edit, "edit", "e", false,
+		"Open the config the templates are written in with $EDITOR")
+
+	return command
+}
+
+func listTemplates(templates []workingon.TemplateConfig) error {
+	labels := lookupTemplateLabels(templates)
+
+	if jsonOutput {
+		return emitTemplates(templates, labels)
+	}
+
+	fmt.Print(renderTemplates(templates, labels))
+	return nil
+}
+
+// editTemplates hands the config to the user's editor and waits for it to come
+// back. A template is written by hand, so a listing and the file behind it are
+// the same errand, and this saves going to look for where it lives.
+//
+// The listing afterwards is what checks the edit: a file that no longer reads
+// stops here, rather than at whichever command next wanted a template.
+func editTemplates() error {
+	path := workingon.TemplatesFile()
+	if path == "" {
+		return errors.New("there is no config file to edit - run `wo init` to write one")
+	}
+
+	editor, arguments := editorCommand()
+	if editor == "" {
+		return fmt.Errorf("no editor to open it with - set $EDITOR, or edit %s yourself", path)
+	}
+
+	// The editor takes over the terminal, so it is given the real one rather
+	// than a pipe we would then have to relay.
+	session := exec.Command(editor, append(arguments, path)...)
+	session.Stdin = os.Stdin
+	session.Stdout = os.Stdout
+	session.Stderr = os.Stderr
+
+	if err := session.Run(); err != nil {
+		return fmt.Errorf("%s gave up on %s: %w", editor, path, err)
+	}
+
+	cfg, err := workingon.InitConfig()
+	if err != nil {
+		return fmt.Errorf("%s no longer reads: %w", path, err)
+	}
+
+	return listTemplates(cfg.Templates)
+}
+
+// editorCommand is the editor to hand the file to, split on spaces so that a
+// setting carrying its own flags - `code -w`, `emacsclient -nw` - runs as it
+// was written rather than being looked for as one long filename.
+//
+// $EDITOR first, since that is the one this is documented as reading; $VISUAL
+// answers for anyone who set only that.
+func editorCommand() (string, []string) {
+	for _, name := range []string{"EDITOR", "VISUAL"} {
+		if fields := strings.Fields(os.Getenv(name)); len(fields) > 0 {
+			return fields[0], fields[1:]
+		}
+	}
+
+	return "", nil
 }
 
 type templateLabels struct {

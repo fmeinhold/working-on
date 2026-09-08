@@ -161,7 +161,8 @@ That last row is the trap: **keep the description in one quoted argument.**
 | `modify` | `--id <n>` · `--start <time>` · `-s, --stop <time>` · `-p, --project <id\|name>` · `--task <id\|name>` · `-m, --description <text>` · `-d, --dry` |
 | `continue [query]` | `-d, --dry` · `-a, --append` · `-r, --recent` · `--pick-task` |
 | `where` | `-s, --show` |
-| `stop`, `now`, `templates` | none worth passing (`now` also has `-p, --prompt`, for shell prompts) |
+| `templates` | `-e, --edit` |
+| `stop`, `now` | none worth passing (`now` also has `-p, --prompt`, for shell prompts) |
 | `show [date]` | `-l, --list` · `--from <hour>` · `--to <hour>` |
 | `sanitize [date]` | `-d, --dry` · `-y, --yes` · `--snap <duration>` · `--short <duration>` · `--day-ends <time>` |
 | `projects` | `-a, --archived` |
@@ -183,6 +184,9 @@ What the less obvious ones do:
   coming back with `"id": 0`. Nothing reaches Toggl.
 - `--pick-task` **prompts**, so it is useless under `--json` - pass `--task`
   instead. Same for anything else that would ask a question.
+- `--edit` on `templates` hands the config to `$EDITOR` and waits for it, so it
+  is for the user to run, not for you: under `--json` it is an error, and
+  without one it would sit on an editor nobody is at.
 - `--show` on `where` adds a `config` object: the global file and the checkout's
   overlay merged, which is what the commands run on and is not what either file
   says alone. `config.sanitize` holds the values tidying would use, defaults
