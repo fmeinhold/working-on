@@ -67,6 +67,13 @@ release:
   draft: false
   prerelease: auto
 
+  # A rerun replays the whole pipeline, uploads included, so a run that failed
+  # after publishing the archives would otherwise stop on the ones it left
+  # behind - `422 already_exists` - and never reach the steps that actually
+  # failed. Replacing them makes a rerun the fix rather than something to
+  # clear up after by hand.
+  mode: replace
+
 homebrew_casks:
   - name: wo
     binaries: [wo]
