@@ -98,9 +98,23 @@ homebrew_casks:
       fish: completions/wo.fish
     # The binaries are not signed or notarized, so macOS would otherwise refuse
     # to run them with "wo is damaged and cannot be opened".
-    hooks:
-      post:
-        install: |
-          if OS.mac?
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/wo"]
-          end
+    #
+    # Written out rather than set through `hooks.post.install`, which emits the
+    # `postflight` stanza homebrew now warns about on every install - "Calling
+    # `postflight` is deprecated! Use `postflight_steps` instead". Nothing in
+    # homebrew-cask still uses the old one, so it is on its way out, and
+    # goreleaser has no setting for the replacement.
+    #
+    # `custom_block` lands at the top of the cask, above `version`, which is
+    # not where the stanza order would put it; homebrew reads it there all the
+    # same, and this step depends on nothing declared above it.
+    #
+    # The braces are escaped because goreleaser templates the finished cask:
+    # `{{staged_path}}` written plainly fails the build with `function
+    # "staged_path" not defined`. Homebrew expands it at install time.
+    custom_block: |
+      postflight_steps do
+        on_macos do
+          run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ "{{" }}staged_path{{ "}}" }}/wo"]
+        end
+      end
