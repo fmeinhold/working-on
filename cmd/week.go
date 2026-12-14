@@ -50,7 +50,46 @@ func weekStart(day time.Time, loc *time.Location, starts time.Weekday) time.Time
 	return startOfDay(start.AddDate(0, 0, -into), loc)
 }
 
-// dayTotal is one day of the week as the summary reads it.
+// weekRange is the first day to summarise and the day after the last one. It is
+// the week today falls in unless from or to name dates of their own, and the
+// date given as to is part of the range.
+func weekRange(today time.Time, from, to string, starts time.Weekday,
+	cfg *workingon.Config) (time.Time, time.Time, error) {
+
+	loc := &cfg.Settings.Location
+
+	if from == "" && to == "" {
+		start := weekStart(today, loc, starts)
+		return start, start.AddDate(0, 0, 7), nil
+	}
+
+	last := startOfDay(today, loc)
+	if to != "" {
+		parsed, err := ParseDateFromArg(to, cfg)
+		if err != nil {
+			return time.Time{}, time.Time{}, fmt.Errorf("--to: %w", err)
+		}
+		last = parsed
+	}
+
+	first := weekStart(last, loc, starts)
+	if from != "" {
+		parsed, err := ParseDateFromArg(from, cfg)
+		if err != nil {
+			return time.Time{}, time.Time{}, fmt.Errorf("--from: %w", err)
+		}
+		first = parsed
+	}
+
+	if last.Before(first) {
+		return time.Time{}, time.Time{}, fmt.Errorf("the range ends on %s, before it starts on %s",
+			last.Format(dateLayout(cfg)), first.Format(dateLayout(cfg)))
+	}
+
+	return first, last.AddDate(0, 0, 1), nil
+}
+
+// dayTotal is one day of the range as the summary reads it.
 type dayTotal struct {
 	Day      time.Time
 	Entries  int
@@ -59,22 +98,21 @@ type dayTotal struct {
 	Running  bool
 }
 
-// weekOf places a week's entries on the days they were started on, which is
-// the day wo files an entry under everywhere else. Anything that began outside
-// the week is left out rather than folded into an end of it.
-func weekOf(start time.Time, entries []toggl.TimeEntry,
+// daysOf places entries on the days they were started on, which is the day wo
+// files an entry under everywhere else. Anything that began outside the range
+// is left out rather than folded into an end of it.
+func daysOf(start, end time.Time, entries []toggl.TimeEntry,
 	resolve func(*toggl.TimeEntry) entryNames) []dayTotal {
 
 	loc := start.Location()
 
-	week := make([]dayTotal, 7)
-	onDate := make(map[string]int, 7)
-	for i := range week {
-		week[i].Day = startOfDay(start.AddDate(0, 0, i), loc)
-
+	var days []dayTotal
+	onDate := make(map[string]int)
+	for day := startOfDay(start, loc); day.Before(end); day = startOfDay(day.AddDate(0, 0, 1), loc) {
 		// Dates rather than a count of hours since the start: a week with the
 		// clocks going forward in it does not hold seven equal days.
-		onDate[week[i].Day.Format("2006-01-02")] = i
+		onDate[day.Format("2006-01-02")] = len(days)
+		days = append(days, dayTotal{Day: day})
 	}
 
 	for i := range entries {
@@ -88,7 +126,7 @@ func weekOf(start time.Time, entries []toggl.TimeEntry,
 			continue
 		}
 
-		day := &week[index]
+		day := &days[index]
 		day.Entries++
 		day.Tracked += entryDuration(entry)
 		day.Running = day.Running || entry.IsRunning()
@@ -98,7 +136,7 @@ func weekOf(start time.Time, entries []toggl.TimeEntry,
 		}
 	}
 
-	return week
+	return days
 }
 
 // appendOnce keeps the order the projects were met in, which is the order the
@@ -113,8 +151,9 @@ func appendOnce(names []string, name string) []string {
 	return append(names, name)
 }
 
-// RenderWeek is the week as a day per row. Days with nothing on them are rows
-// too: a blank Wednesday is something you want to see.
+// RenderWeek is the week, or whichever range was asked for, as a day per row.
+// Days with nothing on them are rows too: a blank Wednesday is something you
+// want to see.
 func RenderWeek(week []dayTotal, cfg *workingon.Config) string {
 	first, last := week[0], week[len(week)-1]
 

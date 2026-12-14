@@ -37,6 +37,10 @@ what was tracked, how many entries it took and which projects they were for,
 with the week's hours totalled underneath. Days nobody worked are rows too. The
 week runs from whichever day week_starts names, Monday where it says nothing.
 
+With --week, --from and --to are dates rather than hours, and name the days to
+summarise, both included: --week --from 1.8 --to 14.8. Without --to it runs up
+to today, and without --from it starts with the week --to falls in.
+
 The date is read the way every other date in wo is: "today", "yesterday", a
 weekday name for the most recent such day, or a date in your configured layout,
 shortened to the day or the day and month if you like - with a layout of
@@ -52,11 +56,6 @@ shortened to the day or the day and month if you like - with a layout of
 				day = parsed
 			}
 
-			window, err := parseWindow(from, to)
-			if err != nil {
-				return err
-			}
-
 			loc := &cfg.Settings.Location
 			cl := toggl.NewToggl(cfg.Settings.ToggleApiToken)
 			names := &dayNames{}
@@ -67,15 +66,21 @@ shortened to the day or the day and month if you like - with a layout of
 					return err
 				}
 
-				start := weekStart(day, loc, starts)
-				end := start.AddDate(0, 0, 7)
+				if len(args) > 0 && (from != "" || to != "") {
+					return fmt.Errorf("name either a date or --from and --to with --week, not both")
+				}
+
+				start, end, err := weekRange(day, from, to, starts, cfg)
+				if err != nil {
+					return err
+				}
 
 				listed, err := cl.TimeEntries.List(&start, &end)
 				if err != nil {
 					return err
 				}
 
-				summary := weekOf(start, listed.TimeEntries, names.names)
+				summary := daysOf(start, end, listed.TimeEntries, names.names)
 
 				if jsonOutput {
 					return emitWeek(summary)
@@ -83,6 +88,11 @@ shortened to the day or the day and month if you like - with a layout of
 
 				fmt.Print(RenderWeek(summary, cfg))
 				return nil
+			}
+
+			window, err := parseWindow(from, to)
+			if err != nil {
+				return err
 			}
 
 			start := startOfDay(day, loc)
@@ -110,17 +120,17 @@ shortened to the day or the day and month if you like - with a layout of
 		},
 	}
 
-	showCommand.Flags().StringVar(&from, "from", "", "Hour the timeline starts at (default 6:00)")
-	showCommand.Flags().StringVar(&to, "to", "", "Hour the timeline ends at (default 18:00)")
+	showCommand.Flags().StringVar(&from, "from", "",
+		"Hour the timeline starts at (default 6:00), or the first date with --week")
+	showCommand.Flags().StringVar(&to, "to", "",
+		"Hour the timeline ends at (default 18:00), or the last date with --week")
 	showCommand.Flags().BoolVarP(&list, "list", "l", false, "List the entries as a table instead")
 	showCommand.Flags().BoolVarP(&week, "week", "w", false,
-		"Summarise the week the day falls in, a row per day")
+		"Summarise the week the day falls in, or the days --from and --to name, a row per day")
 
 	// The week is a different listing rather than another way of drawing the
-	// day, so the flags that shape the day have nothing to say about it.
+	// day, so --list has nothing to say about it.
 	showCommand.MarkFlagsMutuallyExclusive("week", "list")
-	showCommand.MarkFlagsMutuallyExclusive("week", "from")
-	showCommand.MarkFlagsMutuallyExclusive("week", "to")
 
 	return showCommand
 }

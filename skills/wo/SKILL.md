@@ -121,6 +121,7 @@ That particular error is the ordinary "nothing to stop" case, not a fault.
 | Change one that is there | `wo modify <flags> --json` | `{action: "modified", entry, was, changed, saved}` |
 | A day's entries | `wo show [date] --json` | `{date, entries, total_seconds}` |
 | A week, a day at a time | `wo show [date] --week --json` | `{from, to, days, total_seconds}` |
+| Any run of days | `wo show --week --from <date> --to <date> --json` | the same |
 | Projects | `wo projects --json` | `{projects, current_project}` |
 | Tasks for this project | `wo tasks --json` | `{tasks, project, hidden_archived}` |
 | Saved templates | `wo templates --json` | `{templates}` |
@@ -134,6 +135,11 @@ every day of it, worked or not, each carrying `seconds`, `entries` and the
 `projects` it was spent on. `total_seconds` is the week. The week runs from
 whichever day the user's `week_starts` names - `wo where --show --json` has it -
 and from Monday where it says nothing.
+
+With `--week`, `--from` and `--to` are dates rather than hours, and the answer
+covers exactly those days, both ends included. Leave out `--to` and it runs up to
+today; leave out `--from` and it starts with the week `--to` falls in. They
+replace `[date]`, so passing both is an error.
 
 ### What goes on the command line
 
@@ -175,7 +181,7 @@ That last row is the trap: **keep the description in one quoted argument.**
 | `where` | `-s, --show` |
 | `templates` | `-e, --edit` |
 | `stop`, `now` | none worth passing (`now` also has `-p, --prompt`, for shell prompts) |
-| `show [date]` | `-l, --list` · `--from <hour>` · `--to <hour>` |
+| `show [date]` | `-l, --list` · `-w, --week` · `--from <hour>` · `--to <hour>` (dates with `--week`) |
 | `sanitize [date]` | `-d, --dry` · `-y, --yes` · `--snap <duration>` · `--short <duration>` · `--day-ends <time>` |
 | `projects` | `-a, --archived` |
 | `tasks` | `-r, --refresh` · `-a, --all` · `--archived` |

@@ -26,6 +26,13 @@ func on(loc *time.Location, day, hour, minute int, length time.Duration,
 	}
 }
 
+// weekOf is the seven days from start.
+func weekOf(start time.Time, entries []toggl.TimeEntry,
+	resolve func(*toggl.TimeEntry) entryNames) []dayTotal {
+
+	return daysOf(start, start.AddDate(0, 0, 7), entries, resolve)
+}
+
 // namedProjects answers for the entries above without going near the network.
 func namedProjects(entry *toggl.TimeEntry) entryNames {
 	switch entry.ProjectId {
@@ -323,5 +330,53 @@ func TestWeekOfFollowsTheConfiguredStart(t *testing.T) {
 	}
 	if total != 2*time.Hour {
 		t.Errorf("total = %s, want the Sunday after left out", total)
+	}
+}
+
+func TestWeekRangeReadsFromAndToAsDates(t *testing.T) {
+	today := time.Date(2026, time.August, 19, 14, 30, 0, 0, time.UTC)
+
+	for name, tc := range map[string]struct {
+		from, to    string
+		first, last string
+	}{
+		"neither is the week today is in": {"", "", "2026-08-17", "2026-08-23"},
+		"both are included":               {"1.8.2026", "14.8.2026", "2026-08-01", "2026-08-14"},
+		"one day":                         {"5.8.2026", "5.8.2026", "2026-08-05", "2026-08-05"},
+		"from alone runs up to today":     {"3.8.2026", "", "2026-08-03", "2026-08-19"},
+		"to alone starts with its week":   {"", "13.8.2026", "2026-08-10", "2026-08-13"},
+		"across the turn of the year":     {"30.12.2025", "2.1.2026", "2025-12-30", "2026-01-02"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			start, end, err := weekRange(today, tc.from, tc.to, time.Monday, sanitizeConfig())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			days := daysOf(start, end, nil, namedProjects)
+			first := days[0].Day.Format("2006-01-02")
+			last := days[len(days)-1].Day.Format("2006-01-02")
+			if first != tc.first || last != tc.last {
+				t.Errorf("range = %s to %s, want %s to %s", first, last, tc.first, tc.last)
+			}
+		})
+	}
+}
+
+func TestWeekRangeRefusesWhatIsNotARange(t *testing.T) {
+	today := time.Date(2026, time.August, 19, 14, 30, 0, 0, time.UTC)
+
+	for name, tc := range map[string]struct{ from, to, want string }{
+		"backwards":        {"14.8.2026", "1.8.2026", "before it starts"},
+		"from after today": {"25.8.2026", "", "before it starts"},
+		"an hour as from":  {"9:00", "", "--from"},
+		"an hour as to":    {"", "17:00", "--to"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := weekRange(today, tc.from, tc.to, time.Monday, sanitizeConfig())
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %v, want it to mention %q", err, tc.want)
+			}
+		})
 	}
 }
